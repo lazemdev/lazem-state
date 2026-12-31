@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark" data-fs="m">
+<head>
+<meta charset="utf-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=0c358d43-b276-444a-88b6-4057250746ea
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e12">
+<meta name="description" content="دولة اللازم: تليفون جوّه تليفون، حساب واحد، أب ستور، ومحفظة تجريبية بعملة لازم.">
+<title>دولة اللازم · Lazem State</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%230c0e12'/%3E%3Ctext%20x='32'%20y='45'%20font-family='Segoe%20UI,Arial,sans-serif'%20font-size='38'%20font-weight='600'%20fill='%238ab4f8'%20text-anchor='middle'%3EL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <a class="brand" href="#/phone">
+      <span class="mark">L</span>
+      <span class="brandtext">
+        <b data-i18n="brand">دولة اللازم</b>
+        <small data-i18n="brandSub">تليفون جوّه تليفون</small>
+      </span>
+    </a>
+    <div class="topside">
+      <span class="balchip" id="balChip" hidden></span>
+    </div>
+  </header>
+
+  <main id="app">
+
+    <!-- ============ تسجيل / دخول ============ -->
+    <section class="view" id="v-auth" hidden>
+      <p class="demobar" role="note">
+        <b data-i18n="demoB">ديمو:</b> <span data-i18n="demoT">متحطّش إيميل حقيقي ولا باسورد بتاعك.</span>
+      </p>
+
+      <div class="hero">
+        <h1 data-i18n="authH">ادخل دولة اللازم</h1>
+        <p class="lead" data-i18n="authLead">حساب واحد، وبعدها تليفون جوّه تليفون: أب ستور تنزّل منه كل حاجة، والإعدادات والحساب والأب ستور موجودين دايمًا.</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab on" type="button" data-tab="signup" role="tab" aria-selected="true" data-i18n="tabSignup">سجل الآن</button>
+        <button class="tab" type="button" data-tab="login" role="tab" aria-selected="false" data-i18n="tabLogin">دخول</button>
+      </div>
+
+      <form class="panel" id="signupForm" novalidate>
+        <label class="field">
+          <span data-i18n="fName">اسمك</span>
+          <input id="suName" type="text" autocomplete="off" maxlength="40" data-i18n-ph="fNamePh" placeholder="مثلاً حازم">
+        </label>
+        <label class="field">
+          <span data-i18n="fEmail">الإيميل</span>
+          <input id="suEmail" type="email" autocomplete="off" dir="ltr" placeholder="you@example.com" maxlength="120">
+        </label>
+        <label class="field">
+          <span data-i18n="fPass">كلمة السر</span>
+          <input id="suPass" type="password" autocomplete="new-password" maxlength="80" data-i18n-ph="fPassPh" placeholder="٦ حروف على الأقل">
+        </label>
+        <label class="field">
+          <span data-i18n="fPass2">كلمة السر تاني</span>
+          <input id="suPass2" type="password" autocomplete="new-password" maxlength="80" data-i18n-ph="fPass2Ph" placeholder="اكتبها تاني">
+        </label>
+
+        <p class="rule">
+          <b data-i18n="ruleB">إيميل واحد = حساب واحد.</b>
+          <span data-i18n="ruleT">عشان محدش يعمل مية حساب، كل حساب لازم يتأكد من إيميله الأول، والإيميل الواحد مش بيعمل حساب تاني.</span>
+        </p>
+
+        <p class="err" id="suErr" role="alert" hidden></p>
+        <button class="primary" type="submit" data-i18n="signupBtn">سجل الآن</button>
+        <p class="fine" id="suSlots"></p>
+      </form>
+
+      <form class="panel" id="loginForm" novalidate hidden>
+        <label class="field">
+          <span data-i18n="fEmail">الإيميل</span>
+          <input id="liEmail" type="email" autocomplete="off" dir="ltr" placeholder="you@example.com" maxlength="120">
+        </label>
+        <label class="field">
+          <span data-i18n="fPass">كلمة السر</span>
+          <input id="liPass" type="password" autocomplete="new-password" maxlength="80">
+        </label>
+        <p class="err" id="liErr" role="alert" hidden></p>
+        <button class="primary" type="submit" data-i18n="loginBtn">دخول</button>
+        <p class="fine" data-i18n="loginFine">الحساب بيتحفظ على الجهاز ده، فتقدر تقفل وتيجي تاني وتلاقيه.</p>
+      </form>
+    </section>
+
+    <!-- ============ تأكيد الإيميل ============ -->
+    <section class="view" id="v-confirm" hidden>
+      <div class="hero small">
+        <h1 data-i18n="cfH">كود التأكيد</h1>
+        <p class="lead"><span data-i18n="cfLead">ده كود ديمو ظاهر هنا على الشاشة، مش بيتبعت على إيميل. الحساب:</span> <bdi id="cfEmail" dir="ltr"></bdi></p>
+      </div>
+
+      <div class="panel">
+        <div class="codebox">
+          <span class="codelabel" data-i18n="cfCodeLabel">الكود</span>
+          <b class="code" id="cfCode" dir="ltr">------</b>
+        </div>
+        <p class="note demo" data-i18n="cfNote">ده ديمو. الكود اللي فوق هو اللي تكتبه تحت. مفيش إيميل بيوصل، ومفيش باسورد حقيقي محفوظ.</p>
+        <label class="field">
+          <span data-i18n="cfInputLabel">اكتب الكود</span>
+          <input id="cfInput" type="text" inputmode="numeric" dir="ltr" maxlength="6" placeholder="______" autocomplete="one-time-code">
+        </label>
+        <p class="err" id="cfErr" role="alert" hidden></p>
+        <button class="primary" type="button" id="cfBtn" data-i18n="cfBtn">تأكيد وبدء</button>
+        <button class="linkbtn" type="button" id="cfBack" data-i18n="back">رجوع</button>
+      </div>
+    </section>
+
+    <!-- ============ أسئلة المساعد ============ -->
+    <section class="view" id="v-ask" hidden>
+      <div class="hero small">
+        <h1 data-i18n="askH">مساعد لازم</h1>
+        <p class="lead" data-i18n="askLead">سؤالين سريعين قبل ما نفتحلك التليفون.</p>
+      </div>
+      <div class="chat" id="askChat"></div>
+      <div class="panel" id="askPanel">
+        <label class="field">
+          <span data-i18n="askAnswer">إجابتك</span>
+          <textarea id="askInput" rows="3" maxlength="400" placeholder="اكتب براحتك…"></textarea>
+        </label>
+        <button class="primary" type="button" id="askSend" data-i18n="askSend">رد</button>
+        <button class="linkbtn" type="button" id="askSkip" data-i18n="askSkip">عدّي السؤالين</button>
+      </div>
+    </section>
+
+    <!-- ============ التليفون ============ -->
+    <section class="view" id="v-phone" hidden>
+      <div class="shell">
+        <div class="statusbar">
+          <span id="sbTime">9:41</span>
+          <span class="sbicons" aria-hidden="true">
+            <svg viewBox="0 0 20 14" width="17" height="12"><rect x="0" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="5" y="6" width="3" height="8" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="11" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="14" rx="1" fill="currentColor" opacity=".45"/></svg>
+            <svg viewBox="0 0 18 14" width="15" height="12"><path d="M9 12.5 6.2 9.4a4.2 4.2 0 0 1 5.6 0zM3.4 6.5a8 8 0 0 1 11.2 0l-1.6 1.7a5.7 5.7 0 0 0-8 0zM.5 3.4a12 12 0 0 1 17 0l-1.6 1.7a9.7 9.7 0 0 0-13.8 0z" fill="currentColor"/></svg>
+            <svg viewBox="0 0 26 14" width="22" height="12"><rect x="0.5" y="1.5" width="21" height="11" rx="3" fill="none" stroke="currentColor" stroke-opacity=".5"/><rect x="2.5" y="3.5" width="15" height="7" rx="1.5" fill="currentColor"/><path d="M23 5.5v3a2 2 0 0 0 0-3z" fill="currentColor" fill-opacity=".5"/></svg>
+          </span>
+        </div>
+
+        <div class="topbar">
+          <button class="avatar" id="avatarBtn" type="button" aria-label="الحساب">
+            <img id="avatarImg" alt="" hidden>
+            <span id="avatarInitial">ح</span>
+          </button>
+          <button class="balchip2" id="topBal" type="button"></button>
+        </div>
+
+        <div class="screen" id="screen"></div>
+        <nav class="dock" id="dock" aria-label="التطبيقات الأساسية"></nav>
+      </div>
+    </section>
+
+    <!-- ============ مساعدة ============ -->
+    <section class="view" id="v-help" hidden>
+      <button class="back" type="button" data-go="phone"><span data-i18n="toHome">→ الرئيسية</span></button>
+      <div class="panel">
+        <h2 data-i18n="helpH1">إيه اللي بيشتغل فعلاً؟</h2>
+        <ul class="plain" id="helpList"></ul>
+        <h2 data-i18n="helpH2">حدود الديمو</h2>
+        <ul class="plain" id="helpLimits"></ul>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <span data-i18n="footL">دولة اللازم · نسخة تجريبية</span>
+    <a href="#/help" data-i18n="footHelp">إيه اللي شغال؟</a>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
+<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="0c358d43-b276-444a-88b6-4057250746ea" data-app-host="app.netlify.com" data-account-tier="free"></script>
