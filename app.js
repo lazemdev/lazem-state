@@ -1700,6 +1700,106 @@
     return docs;
   }
 
+  // ---------- the open web ----------
+  // Keyless, no account, no server of ours: a public SearXNG instance that answers
+  // JSON with CORS open, with Wikipedia's own search API as the fallback layer.
+  var WEB_SEARX = 'https://searxng.world/search';
+  var WEB_TIMEOUT = 7000;
+  var webCache = {};
+
+  function webLang(q) { return /[A-Za-z]/.test(q) ? 'en' : 'ar'; }
+
+  function cleanUrl(u) {
+    try {
+      var x = new URL(u);
+      if (x.protocol !== 'http:' && x.protocol !== 'https:') return null;
+      return x;
+    } catch (e) { return null; }
+  }
+
+  function withTimeout(url, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, ms);
+    return fetch(url, { mode: 'cors', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .catch(function (e) { clearTimeout(timer); throw e; });
+  }
+
+  function searxResults(q) {
+    var url = WEB_SEARX + '?format=json&safesearch=1&language=' + webLang(q) + '&q=' + encodeURIComponent(q);
+    return withTimeout(url, WEB_TIMEOUT).then(function (d) {
+      var out = [];
+      (d.results || []).forEach(function (r) {
+        var u = cleanUrl(r.url);
+        if (!u) return;
+        out.push({
+          title: (r.title || u.hostname).trim(),
+          url: u.href,
+          host: u.hostname.replace(/^www\./, ''),
+          text: (r.content || '').trim()
+        });
+      });
+      return out;
+    });
+  }
+
+  function wikiResults(q) {
+    var lang = webLang(q);
+    var url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=6&srsearch=' + encodeURIComponent(q);
+    return withTimeout(url, WEB_TIMEOUT).then(function (d) {
+      var list = (d.query && d.query.search) || [];
+      return list.map(function (r) {
+        var host = lang + '.wikipedia.org';
+        return {
+          title: r.title,
+          url: 'https://' + host + '/wiki/' + encodeURIComponent(r.title.replace(/ /g, '_')),
+          host: host,
+          text: String(r.snippet || '').replace(/<[^>]*>/g, '').trim()
+        };
+      });
+    });
+  }
+
+  // the site's own proxy first (Netlify Function), then the instance itself,
+  // then Wikipedia so a bad day upstream still returns something useful
+  function proxyResults(q) {
+    var url = '/.netlify/functions/search?q=' + encodeURIComponent(q) + '&lang=' + webLang(q);
+    return withTimeout(url, 5000).then(function (d) {
+      var out = [];
+      (d.results || []).forEach(function (r) {
+        var u = cleanUrl(r.url);
+        if (!u) return;
+        out.push({
+          title: (r.title || u.hostname).trim(),
+          url: u.href,
+          host: u.hostname.replace(/^www\./, ''),
+          text: (r.content || '').trim()
+        });
+      });
+      if (!out.length) throw new Error('empty');
+      return out;
+    });
+  }
+
+  function webSearch(q) {
+    var key = normText(q);
+    if (webCache[key]) return Promise.resolve(webCache[key]);
+    var viaProxy = (location.protocol === 'http:' || location.protocol === 'https:')
+      ? proxyResults(q).then(function (items) { return { items: items, from: 'proxy' }; })
+      : Promise.reject(new Error('no proxy'));
+    return viaProxy.catch(function () {
+      return searxResults(q).then(function (items) {
+        if (!items.length) throw new Error('empty');
+        return { items: items, from: 'searx' };
+      });
+    }).catch(function () {
+      return wikiResults(q).then(function (items) { return { items: items, from: 'wiki' }; });
+    }).then(function (r) {
+      webCache[key] = r;
+      return r;
+    });
+  }
+
   function appSearch(body, a) {
     if (!a.data.search || !a.data.search.recent) a.data.search = { recent: [] };
     var index = searchIndex(a);
@@ -1732,6 +1832,10 @@
     chips.hidden = true;
     card.appendChild(chips);
 
+    var webBox = document.createElement('div');
+    webBox.className = 'srchweb';
+    card.appendChild(webBox);
+
     var panel = document.createElement('div');
     panel.className = 'srchpanel';
     card.appendChild(panel);
@@ -1754,6 +1858,74 @@
     function openHit(doc) {
       remember(inp.value);
       doc.open();
+    }
+
+    // ---- the web section above the local results ----
+    function renderWeb(mode, q, data) {
+      webBox.textContent = '';
+      if (!toks.length) return;
+      var head = document.createElement('div');
+      head.className = 'srchsec';
+      var lab = document.createElement('span');
+      lab.textContent = t('webResults');
+      var src = document.createElement('span');
+      src.className = 'srchsrc';
+      head.appendChild(lab);
+      head.appendChild(src);
+      webBox.appendChild(head);
+
+      if (mode === 'loading') {
+        src.textContent = t('webLoading');
+        return;
+      }
+      if (mode === 'error') {
+        src.textContent = t('webDown');
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'srchlink';
+        retry.style.marginTop = '8px';
+        retry.textContent = t('webRetry');
+        retry.addEventListener('click', function () { runWeb(q); });
+        webBox.appendChild(retry);
+        return;
+      }
+      src.textContent = data.from === 'wiki' ? t('webFromWiki') : t('webFromWeb');
+      data.items.slice(0, 10).forEach(function (it) {
+        var row = document.createElement('a');
+        row.className = 'webrow';
+        row.href = it.url;
+        row.target = '_blank';
+        row.rel = 'noopener noreferrer';
+        var t1 = document.createElement('span');
+        t1.className = 'webtitle';
+        srchMark(t1, it.title, toks);
+        var host = document.createElement('span');
+        host.className = 'webhost';
+        host.textContent = it.host;
+        var snip = document.createElement('span');
+        snip.className = 'websnip';
+        var body = srchSnippet(it.text, toks, 150);
+        if (body) srchMark(snip, body, toks);
+        row.appendChild(t1);
+        row.appendChild(host);
+        if (body) row.appendChild(snip);
+        webBox.appendChild(row);
+      });
+    }
+
+    var webSeq = 0;
+
+    function runWeb(q) {
+      if (!toks.length) { webBox.textContent = ''; return; }
+      var seq = ++webSeq;
+      renderWeb('loading', q);
+      webSearch(q).then(function (r) {
+        if (seq !== webSeq) return;
+        renderWeb(r.items.length ? 'ok' : 'error', q, r);
+      }).catch(function () {
+        if (seq !== webSeq) return;
+        renderWeb('error', q);
+      });
     }
 
     function renderRecents() {
@@ -1892,6 +2064,8 @@
           chips.textContent = '';
           filter = 'all';
           results = [];
+          webBox.textContent = '';
+          webSeq++;
           renderRecents();
           return;
         }
@@ -1900,6 +2074,7 @@
           .sort(function (x, y) { return y.score - x.score; });
         renderChips();
         paint();
+        runWeb(inp.value);
       };
       if (instant === true) go_();
       else timer = setTimeout(go_, 80);
