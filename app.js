@@ -1784,7 +1784,8 @@
   function webSearch(q) {
     var key = normText(q);
     if (webCache[key]) return Promise.resolve(webCache[key]);
-    var viaProxy = (location.protocol === 'http:' || location.protocol === 'https:')
+    // the function only exists on the Netlify deploy; elsewhere go straight to the instance
+    var viaProxy = /(^|\.)netlify\.app$/.test(location.hostname)
       ? proxyResults(q).then(function (items) { return { items: items, from: 'proxy' }; })
       : Promise.reject(new Error('no proxy'));
     return viaProxy.catch(function () {
