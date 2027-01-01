@@ -1889,7 +1889,7 @@
         webBox.appendChild(retry);
         return;
       }
-      src.textContent = data.from === 'wiki' ? t('webFromWiki') : t('webFromWeb');
+      src.textContent = data.from === 'wiki' ? t('webFromWiki') : data.from === 'proxy' ? t('webFromProxy') : t('webFromWeb');
       data.items.slice(0, 10).forEach(function (it) {
         var row = document.createElement('a');
         row.className = 'webrow';
