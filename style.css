@@ -1075,3 +1075,18 @@ html[dir="rtl"] .switch.on::after { transform: translateX(-20px); }
 .webrow .webhost { display: block; margin-top: 2px; color: var(--good); font-size: 0.72rem; direction: ltr; text-align: start; }
 .webrow .websnip { display: block; margin-top: 3px; color: var(--muted); font-size: 0.78rem; line-height: 1.55; }
 .webrow mark { padding: 0 2px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+
+/* did-you-mean line inside the web results */
+.webfix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.srchmore { display: block; margin: 12px auto 4px; }
