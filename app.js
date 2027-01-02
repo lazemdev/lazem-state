@@ -1725,8 +1725,9 @@
       .catch(function (e) { clearTimeout(timer); throw e; });
   }
 
-  function searxResults(q) {
-    var url = WEB_SEARX + '?format=json&safesearch=1&language=' + webLang(q) + '&q=' + encodeURIComponent(q);
+  function searxResults(q, page) {
+    var url = WEB_SEARX + '?format=json&safesearch=1&language=' + webLang(q)
+      + '&pageno=' + (page || 1) + '&q=' + encodeURIComponent(q);
     return withTimeout(url, WEB_TIMEOUT).then(function (d) {
       var out = [];
       (d.results || []).forEach(function (r) {
@@ -1760,10 +1761,25 @@
     });
   }
 
+  // Wikipedia knows when a word looks misspelled: ask it for a suggestion.
+  function wikiSuggestion(q) {
+    var lang = webLang(q);
+    var url = 'https://' + lang + '.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*'
+      + '&srlimit=1&srinfo=suggestion&srsearch=' + encodeURIComponent(q);
+    return withTimeout(url, 5000).then(function (d) {
+      var info = d.query && d.query.searchinfo;
+      var sug = info && info.suggestion;
+      if (!sug) return '';
+      var a = normText(sug), b = normText(q);
+      if (!a || a === b) return '';
+      return sug;
+    }).catch(function () { return ''; });
+  }
+
   // the site's own proxy first (Netlify Function), then the instance itself,
   // then Wikipedia so a bad day upstream still returns something useful
-  function proxyResults(q) {
-    var url = '/.netlify/functions/search?q=' + encodeURIComponent(q) + '&lang=' + webLang(q);
+  function proxyResults(q, page) {
+    var url = '/.netlify/functions/search?q=' + encodeURIComponent(q) + '&lang=' + webLang(q) + '&page=' + (page || 1);
     return withTimeout(url, 5000).then(function (d) {
       var out = [];
       (d.results || []).forEach(function (r) {
@@ -1781,18 +1797,36 @@
     });
   }
 
-  function webSearch(q) {
-    var key = normText(q);
-    if (webCache[key]) return Promise.resolve(webCache[key]);
+  function webRaw(q, page) {
     // the function only exists on the Netlify deploy; elsewhere go straight to the instance
     var viaProxy = /(^|\.)netlify\.app$/.test(location.hostname)
-      ? proxyResults(q).then(function (items) { return { items: items, from: 'proxy' }; })
+      ? proxyResults(q, page).then(function (items) { return { items: items, from: 'proxy' }; })
       : Promise.reject(new Error('no proxy'));
     return viaProxy.catch(function () {
-      return searxResults(q).then(function (items) {
+      return searxResults(q, page).then(function (items) {
         if (!items.length) throw new Error('empty');
         return { items: items, from: 'searx' };
       });
+    });
+  }
+
+  function webSearch(q, opts) {
+    var key = normText(q) + (opts && opts.noFix ? '|raw' : '');
+    if (webCache[key]) return Promise.resolve(webCache[key]);
+    var askFix = (opts && opts.noFix) ? Promise.resolve('') : wikiSuggestion(q);
+    return Promise.all([webRaw(q).catch(function () { return null; }), askFix]).then(function (pair) {
+      var r = pair[0], sug = pair[1];
+      if (r && r.items.length) {
+        // only mention a spelling when the search itself came back thin
+        if (sug && r.items.length < 3) r.suggest = sug;
+        return r;
+      }
+      if (sug) {
+        // nothing came back: run the corrected query and say so
+        return webRaw(sug).then(function (r2) { r2.corrected = sug; return r2; });
+      }
+      if (r) return r;
+      throw new Error('none');
     }).catch(function () {
       return wikiResults(q).then(function (items) { return { items: items, from: 'wiki' }; });
     }).then(function (r) {
@@ -1875,6 +1909,10 @@
       head.appendChild(src);
       webBox.appendChild(head);
 
+      if (mode === 'short') {
+        src.textContent = t('webShort');
+        return;
+      }
       if (mode === 'loading') {
         src.textContent = t('webLoading');
         return;
@@ -1890,8 +1928,31 @@
         webBox.appendChild(retry);
         return;
       }
+      webFrom = data.from;
+      webCorrected = data.corrected || '';
+      webSuggest = data.suggest || '';
       src.textContent = data.from === 'wiki' ? t('webFromWiki') : data.from === 'proxy' ? t('webFromProxy') : t('webFromWeb');
-      data.items.slice(0, 10).forEach(function (it) {
+      if (data.corrected || data.suggest) {
+        var fix = document.createElement('div');
+        fix.className = 'webfix';
+        var fx = document.createElement('span');
+        fx.textContent = data.corrected
+          ? t('webFixed', { q: data.corrected })
+          : t('webDidYouMean', { q: data.suggest });
+        var act = document.createElement('button');
+        act.type = 'button';
+        act.className = 'srchlink';
+        act.textContent = data.corrected ? t('webTryOriginal') : data.suggest;
+        act.addEventListener('click', function () {
+          if (data.corrected) { rawNext = true; inp.value = q; run(true); return; }
+          inp.value = data.suggest;
+          run(true);
+        });
+        fix.appendChild(fx);
+        fix.appendChild(act);
+        webBox.appendChild(fix);
+      }
+      data.items.slice(0, 40).forEach(function (it) {
         var row = document.createElement('a');
         row.className = 'webrow';
         row.href = it.url;
@@ -1912,16 +1973,76 @@
         if (body) row.appendChild(snip);
         webBox.appendChild(row);
       });
+      if (webMore) {
+        var more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'pill ghost srchmore';
+        more.textContent = webBusy ? t('webLoading') : t('webMore');
+        more.disabled = webBusy;
+        more.addEventListener('click', function () { loadMore(q); });
+        webBox.appendChild(more);
+      } else if (webItems.length) {
+        var end = document.createElement('p');
+        end.className = 'srchfoot';
+        end.textContent = t('webNoMore');
+        webBox.appendChild(end);
+      }
+    }
+
+    // next page from the same upstream, de-duplicated by url
+    function loadMore(q) {
+      if (webBusy) return;
+      webBusy = true;
+      var seq = webSeq;
+      renderWeb('ok', q, { items: webItems, from: webFrom, corrected: webCorrected, suggest: webSuggest });
+      var next = webPage + 1;
+      webRaw(q, next).then(function (r) {
+        if (seq !== webSeq) return;
+        var seen = {};
+        webItems.forEach(function (it) { seen[it.url] = 1; });
+        var added = 0;
+        r.items.forEach(function (it) { if (!seen[it.url]) { seen[it.url] = 1; webItems.push(it); added++; } });
+        webPage = next;
+        webBusy = false;
+        webMore = added > 0 && webItems.length < 40;
+        renderWeb('ok', q, { items: webItems, from: webFrom, corrected: webCorrected, suggest: webSuggest });
+      }).catch(function () {
+        if (seq !== webSeq) return;
+        webBusy = false;
+        webMore = false;
+        renderWeb('ok', q, { items: webItems, from: webFrom, corrected: webCorrected, suggest: webSuggest });
+      });
     }
 
     var webSeq = 0;
+    var rawNext = false;
+    var webFrom = 'searx';
+    var webCorrected = '';
+    var webSuggest = '';
+    var webItems = [];
+    var webPage = 1;
+    var webMore = true;
+    var webBusy = false;
 
     function runWeb(q) {
       if (!toks.length) { webBox.textContent = ''; return; }
+      if (normText(q).length < 2) {
+        webSeq++;
+        renderWeb('short', q);
+        return;
+      }
       var seq = ++webSeq;
+      var raw = rawNext;
+      rawNext = false;
+      webItems = [];
+      webPage = 1;
+      webMore = true;
+      webBusy = false;
       renderWeb('loading', q);
-      webSearch(q).then(function (r) {
+      webSearch(q, { noFix: raw }).then(function (r) {
         if (seq !== webSeq) return;
+        webItems = r.items.slice();
+        webMore = r.items.length >= 10;
         renderWeb(r.items.length ? 'ok' : 'error', q, r);
       }).catch(function () {
         if (seq !== webSeq) return;
